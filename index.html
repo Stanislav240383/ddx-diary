@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>DDX Fitness Дневник</title>
+<script src="https://telegram.org"></script>
+<script src="https://jsdelivr.net"></script>
+<style>
+  :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #10b981; --blue: #3b82f6; --purple: #8b5cf6; --warn: #f59e0b; --danger: #ef4444; }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 75px; }
+  .header { background: #020617; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10; border-bottom: 1px solid #334155; }
+  .header h1 { margin: 0; font-size: 16px; letter-spacing: 0.5px; }
+  .timer-box { background: var(--card); border: 1px solid var(--accent); padding: 5px 10px; border-radius: 8px; font-weight: bold; font-size: 13px; color: var(--accent); cursor: pointer; }
+  .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #020617; display: flex; border-top: 1px solid #334155; z-index: 20; }
+  .nav button { flex: 1; background: none; border: none; color: var(--muted); padding: 12px 4px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .nav button.active { color: var(--accent); border-top: 2px solid var(--accent); }
+  .page { display: none; padding: 12px; }
+  .page.active { display: block; }
+  .card { background: var(--card); border-radius: 12px; padding: 12px; margin-bottom: 12px; border: 1px solid #334155; }
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  select, input, textarea { background: #0f172a; color: var(--text); border: 1px solid #475569; border-radius: 8px; padding: 8px 10px; font-size: 14px; width: 100%; }
+  .btn { background: var(--accent); color: #020617; border: none; border-radius: 8px; padding: 10px 14px; font-weight: 700; font-size: 13px; cursor: pointer; width: 100%; }
+  .btn-blue { background: var(--blue); color: #fff; }
+  .btn-purple { background: var(--purple); color: #fff; }
+  .btn-danger { background: var(--danger); color: #fff; width: auto; padding: 6px 10px; font-size: 12px; }
+  .ex-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; color: #fff; }
+  .ex-meta { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .advice { font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 6px; display: inline-block; margin-bottom: 8px; }
+  .sets-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+  .set-cell { background: #0f172a; padding: 6px; border-radius: 8px; text-align: center; border: 1px solid #334155; }
+  .set-cell span { display: block; font-size: 10px; color: var(--muted); margin-bottom: 4px; }
+  .set-cell input { padding: 5px 2px; text-align: center; font-size: 13px; margin-bottom: 4px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .kpi { background: var(--card); padding: 10px; border-radius: 10px; text-align: center; border: 1px solid #334155; }
+  .kpi small { color: var(--muted); font-size: 10px; display: block; }
+  .kpi b { font-size: 16px; color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>DDX FITNESS DIARY</h1>
+  <div class="timer-box" id="timerBtn" onclick="toggleTimer()">⏱ Отдых 00:00</div>
+</div>
+<!-- ВКЛАДКА 1: ТРЕНИРОВКА -->
+<div id="page-train" class="page active">
+  <div class="card">
+    <div class="row">
+      <select id="daySelect" onchange="renderWorkout()">
+        <option value="ВТОРНИК">ВТОРНИК (Ноги + Дельты)</option>
+        <option value="ЧЕТВЕРГ">ЧЕТВЕРГ (Грудь + Спина)</option>
+        <option value="СУББОТА">СУББОТА (Руки)</option>
+      </select>
+      <input type="date" id="dateSelect" onchange="renderWorkout()">
+    </div>
+    <div class="row" style="margin-bottom:0;">
+      <button class="btn btn-blue" onclick="openAddModal()">+ Упражнение</button>
+      <button class="btn" onclick="saveWorkout()">💾 Сохранить</button>
+    </div>
+  </div>
+  <div id="exercisesList"></div>
+</div>
+
+<!-- ВКЛАДКА 2: АНАЛИТИКА И ГРАФИКИ -->
+<div id="page-dash" class="page">
+  <div class="kpi-grid">
+    <div class="kpi"><small>Тренировок</small><b id="kpiDays">0</b></div>
+    <div class="kpi"><small>Тоннаж (т)</small><b id="kpiTon">0</b></div>
+    <div class="kpi"><small>Средний (кг)</small><b id="kpiAvg">0</b></div>
+  </div>
+  <div class="card">
+    <div class="ex-title">1. Прогресс по упражнению</div>
+    <select id="dashExSelect" onchange="updateCharts()" style="margin-bottom:8px;"></select>
+    <canvas id="chartEx" height="170"></canvas>
+  </div>
+  <div class="card">
+    <div class="ex-title">2. Баланс нагрузки по мышцам (кг)</div>
+    <canvas id="chartMusclesAll" height="170"></canvas>
+  </div>
+  <div class="card">
+    <div class="ex-title">3. Динамика группы мышц</div>
+    <select id="dashGrpSelect" onchange="updateCharts()" style="margin-bottom:8px;">
+      <option value="Ноги">Ноги</option><option value="Грудь">Грудь</option><option value="Спина">Спина</option>
+      <option value="Дельты">Дельты</option><option value="Бицепс">Бицепс</option><option value="Трицепс">Трицепс</option><option value="Икры">Икры</option>
+    </select>
+    <canvas id="chartGrpDyn" height="160"></canvas>
+  </div>
+</div>
+
+<!-- ВКЛАДКА 3: ЗАМЕРЫ ТЕЛА И СИЛА -->
+<div id="page-meas" class="page">
+  <div class="card">
+    <div class="ex-title">Добавить замер (утром натощак)</div>
+    <div class="row"><input type="date" id="mDate"><input type="number" step="0.1" id="mWeight" placeholder="Вес (кг)"></div>
+    <div class="row"><input type="number" step="0.1" id="mWaist" placeholder="Талия (см)"><input type="number" step="0.1" id="mShld" placeholder="Плечи (см)"></div>
+    <div class="row"><input type="number" step="0.1" id="mChest" placeholder="Грудь (см)"><input type="number" step="0.1" id="mThigh" placeholder="Бедро (см)"></div>
+    <div class="row"><input type="number" step="0.1" id="mBicL" placeholder="Бицепс Л"><input type="number" step="0.1" id="mBicR" placeholder="Бицепс П"></div>
+    <button class="btn" onclick="addMeasurement()">+ Записать замер</button>
+  </div>
+  <div class="card">
+    <div class="ex-title">Связка: Сила (1ПМ) ↔ Бицепс (см)</div>
+    <canvas id="chartMeasLink" height="175"></canvas>
+  </div>
+  <div id="measHistory"></div>
+</div>
+
+<!-- ВКЛАДКА 4: БАЗА ТРЕНАЖЕРОВ DDX И ЭКСПОРТ -->
+<div id="page-cat" class="page">
+  <div class="card">
+    <div class="ex-title">Добавить новый тренажер в базу</div>
+    <div class="row">
+      <select id="newCatGrp">
+        <option value="Ноги">Ноги</option><option value="Грудь">Грудь</option><option value="Спина">Спина</option>
+        <option value="Дельты">Дельты</option><option value="Бицепс">Бицепс</option><option value="Трицепс">Трицепс</option><option value="Икры">Икры</option>
+      </select>
+    </div>
+    <div class="row"><input type="text" id="newCatName" placeholder="Название (напр. Жим в Смите - Smith Press)"></div>
+    <div class="row"><input type="text" id="newCatTip" placeholder="Подсказка по технике / настройке"></div>
+    <button class="btn btn-purple" onclick="addNewToCatalog()">Сохранить в каталог</button>
+  </div>
+  <div class="card">
+    <div class="ex-title">Резервная копия для Excel</div>
+    <button class="btn btn-blue" onclick="exportCSV()">📥 Скачать базу в CSV (для Excel)</button>
+  </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ УПРАЖНЕНИЯ В ДЕНЬ -->
+<div id="addModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:50; padding:16px; align-items:center;">
+  <div class="card" style="width:100%; max-width:400px; margin:auto;">
+    <div class="ex-title">Добавить упражнение из базы</div>
+    <label style="font-size:12px; color:var(--muted);">1. Группа мышц:</label>
+    <select id="modalGrp" onchange="filterModalEx()" style="margin:4px 0 10px;">
+      <option value="Ноги">Ноги</option><option value="Грудь">Грудь</option><option value="Спина">Спина</option>
+      <option value="Дельты">Дельты</option><option value="Бицепс">Бицепс</option><option value="Трицепс">Трицепс</option><option value="Икры">Икры</option>
+    </select>
+    <label style="font-size:12px; color:var(--muted);">2. Тренажер DDX:</label>
+    <select id="modalEx" style="margin:4px 0 10px;"></select>
+    <div class="row">
+      <input type="number" id="modalSets" value="3" placeholder="Подходы">
+      <input type="text" id="modalReps" value="10-12" placeholder="Повт (10-12)">
+      <input type="text" id="modalRest" value="90 сек" placeholder="Отдых">
+    </div>
+    <div class="row" style="margin-top:10px;">
+      <button class="btn" onclick="confirmAddEx()">Добавить</button>
+      <button class="btn btn-danger" style="width:100%; padding:10px;" onclick="document.getElementById('addModal').style.display='none'">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<div class="nav">
+  <button class="active" onclick="switchTab('train', this)">🏋️ Треня</button>
+  <button onclick="switchTab('dash', this)">📊 Графики</button>
+  <button onclick="switchTab('meas', this)">📏 Замеры</button>
+  <button onclick="switchTab('cat', this)">⚙️ База</button>
+</div>
+<script>
+const tg = window.Telegram.WebApp;
+tg.expand();
+
+const DEFAULT_CATALOG = [
+  {g:"Ноги", n:"Жим ногами в тренажере (Leg Press)", t:"Стопы ниже на платформе, глубоко без отрыва таза."},
+  {g:"Ноги", n:"Сгибания ног лежа/сидя (Leg Curl)", t:"Если сидя — корпус вперед к коленям."},
+  {g:"Ноги", n:"Разгибания ног сидя (Leg Extension)", t:"Спинку максимально назад для растяжения."},
+  {g:"Ноги", n:"Сведение ног в тренажере (Hip Adduction)", t:"Плавное сведение, пауза 1 сек в пике."},
+  {g:"Ноги", n:"Разведение ног в тренажере (Hip Abduction)", t:"Корпус чуть вперед, толкай коленями в подушки."},
+  {g:"Икры", n:"Подъемы на носки в тренажере (Calf Raise)", t:"Пауза 1-2 сек в нижней точке, без пружины."},
+  {g:"Дельты", n:"Жим в тренажере на плечи сидя (Shoulder Press)", t:"Локти чуть вперед, плавно вниз."},
+  {g:"Дельты", n:"Отведения рук в тренажере (Lateral Raise)", t:"Плечи вниз, толкай в стены, не выше параллели."},
+  {g:"Дельты", n:"Обратные разведения в Бабочке (Rear Delt Fly)", t:"Не своди лопатки! Расталкивай стены ладонями."},
+  {g:"Дельты", n:"Разведение руками Foreman (Lateral Raise)", t:"Плечи опущены, строго в плоскости лопатки."},
+  {g:"Дельты", n:"Тяга каната к лицу (Face Pull)", t:"Тяни канат ко лбу, разводя кисти в стороны."},
+  {g:"Грудь", n:"Жим от груди в наклонном тренажере (Incline Chest Press)", t:"Рукояти на уровне ключиц, локти 45-60°."},
+  {g:"Грудь", n:"Разводка с гирями лежа (Kettlebell / DB Fly)", t:"Глубокое растяжение внизу."},
+  {g:"Грудь", n:"Сведение рук в Бабочке (Pec Deck)", t:"Грудь колесом, плечи опущены, прожимай в центре."},
+  {g:"Спина", n:"Тяга горизонтального блока (Seated Cable Row)", t:"Узкая рукоять, впереди растяни лопатки."},
+  {g:"Спина", n:"Тяга верхнего блока к груди (Lat Pulldown)", t:"Широкий/параллельный хват, наклон 15°."},
+  {g:"Спина", n:"Тяга в рычажном тренажере (Hammer Row)", t:"Сначала опусти плечо вниз, веди локоть вдоль корпуса."},
+  {g:"Бицепс", n:"Сгибания в кроссовере с отведением (Bayesian Cable Curl)", t:"Спиной к блоку, рука отведена назад."},
+  {g:"Бицепс", n:"Сгибания стоя в кроссовере (Cable Bicep Curl)", t:"Локти зафиксированы по бокам."},
+  {g:"Бицепс", n:"Сгибания сидя 90° Молотки (Seated Hammer Curl)", t:"Без раскачки корпуса, кисти нейтрально."},
+  {g:"Бицепс", n:"Сгибания в тренажере (Dependent Bicep Curl)", t:"Плотно прижми плечи к подушке."},
+  {g:"Бицепс", n:"Подъем штанги обратным хватом (Reverse Barbell Curl)", t:"Акцент на брахиалис и предплечья."},
+  {g:"Трицепс", n:"Разгибания из-за головы с канатом (Overhead Rope Extension)", t:"Наклон вперед 30-45°, макс. растяжение."},
+  {g:"Трицепс", n:"Разгибания стоя с V-рукоятью (V-Bar Pushdown)", t:"Наклон 15°, локти прижаты к ребрам."},
+  {g:"Трицепс", n:"Разгибания в тренажере сидя (Triceps Extension)", t:"Вжимай спину и таз в сиденье."}
+];
+
+const DEFAULT_PLAN = {
+  "ВТОРНИК": [
+    {n:"Жим ногами в тренажере (Leg Press)", s:4, r:"10-12", rest:"2 мин"},
+    {n:"Сгибания ног лежа/сидя (Leg Curl)", s:4, r:"10-12", rest:"2 мин"},
+    {n:"Разгибания ног сидя (Leg Extension)", s:4, r:"12-15", rest:"2 мин"},
+    {n:"Сведение ног в тренажере (Hip Adduction)", s:4, r:"12-15", rest:"2 мин"},
+    {n:"Разведение ног в тренажере (Hip Abduction)", s:4, r:"12-15", rest:"2 мин"},
+    {n:"Подъемы на носки в тренажере (Calf Raise)", s:2, r:"15-20", rest:"2 мин"},
+    {n:"Жим в тренажере на плечи сидя (Shoulder Press)", s:3, r:"8-10", rest:"90 сек"},
+    {n:"Отведения рук в тренажере (Lateral Raise)", s:3, r:"12-15", rest:"90 сек"},
+    {n:"Обратные разведения в Бабочке (Rear Delt Fly)", s:3, r:"12-15", rest:"90 сек"},
+    {n:"Разведение руками Foreman (Lateral Raise)", s:4, r:"10-12", rest:"90 сек"}
+  ],
+  "ЧЕТВЕРГ": [
+    {n:"Жим от груди в наклонном тренажере (Incline Chest Press)", s:4, r:"8-10", rest:"2 мин"},
+    {n:"Тяга горизонтального блока (Seated Cable Row)", s:4, r:"8-12", rest:"2 мин"},
+    {n:"Разводка с гирями лежа (Kettlebell / DB Fly)", s:3, r:"10-12", rest:"2 мин"},
+    {n:"Тяга верхнего блока к груди (Lat Pulldown)", s:4, r:"10-12", rest:"2 мин"},
+    {n:"Сведение рук в Бабочке (Pec Deck)", s:3, r:"12-15", rest:"2 мин"},
+    {n:"Тяга в рычажном тренажере (Hammer Row)", s:3, r:"10-12", rest:"2 мин"}
+  ],
+  "СУББОТА": [
+    {n:"Сгибания в кроссовере с отведением (Bayesian Cable Curl)", s:4, r:"10-12", rest:"90 сек"},
+    {n:"Разгибания из-за головы с канатом (Overhead Rope Extension)", s:4, r:"10-12", rest:"90 сек"},
+    {n:"Сгибания стоя в кроссовере (Cable Bicep Curl)", s:3, r:"10-12", rest:"90 сек"},
+    {n:"Разгибания стоя с V-рукоятью (V-Bar Pushdown)", s:3, r:"10-12", rest:"90 сек"},
+    {n:"Сгибания сидя 90° Молотки (Seated Hammer Curl)", s:3, r:"10-12", rest:"90 сек"},
+    {n:"Разгибания в тренажере сидя (Triceps Extension)", s:3, r:"10-12", rest:"90 сек"},
+    {n:"Сгибания в тренажере (Dependent Bicep Curl)", s:3, r:"10-12", rest:"90 сек"},
+    {n:"Подъем штанги обратным хватом (Reverse Barbell Curl)", s:3, r:"10-12", rest:"90 сек"}
+  ]
+};
+
+let state = { catalog: DEFAULT_CATALOG, plan: DEFAULT_PLAN, db: [], meas: [{d:"2026-12-30", w:96, waist:100, shld:0, chest:0, thigh:0, bicL:36, bicR:36}] };
+
+function loadState() {
+  const saved = localStorage.getItem("ddx_diary_v1");
+  if (saved) { try { state = JSON.parse(saved); } catch(e) {} }
+  if (tg.CloudStorage) {
+    tg.CloudStorage.getItem("ddx_db", (err, val) => {
+      if (!err && val) { try { state = JSON.parse(val); renderWorkout(); } catch(e) {} }
+    });
+  }
+}
+
+function persistState() {
+  const str = JSON.stringify(state);
+  localStorage.setItem("ddx_diary_v1", str);
+  if (tg.CloudStorage && str.length < 4000) tg.CloudStorage.setItem("ddx_db", str);
+}
+
+// ТАЙМЕР ОТДЫХА
+let timerInt = null, secLeft = 0;
+function startRest(sec) {
+  clearInterval(timerInt); secLeft = sec;
+  updateTimerUI();
+  timerInt = setInterval(() => {
+    secLeft--;
+    if (secLeft <= 0) {
+      clearInterval(timerInt); timerInt = null;
+      document.getElementById("timerBtn").innerText = "✅ ПОРА ЖАТЬ!";
+      if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+    } else updateTimerUI();
+  }, 1000);
+}
+function toggleTimer() {
+  if (timerInt) { clearInterval(timerInt); timerInt = null; document.getElementById("timerBtn").innerText = "⏱ Отдых 00:00"; }
+  else startRest(90);
+}
+function updateTimerUI() {
+  const m = String(Math.floor(secLeft / 60)).padStart(2, "0"), s = String(secLeft % 60).padStart(2, "0");
+  document.getElementById("timerBtn").innerText = `⏱ ${m}:${s}`;
+}
+</script>
+<script>
+function switchTab(tab, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + tab).classList.add('active');
+  btn.classList.add('active');
+  if (tab === 'dash') initDash();
+  if (tab === 'meas') renderMeas();
+}
+
+function getAdvice(exName, setsCnt, maxR, skipDate) {
+  const hist = state.db.filter(x => x.ex === exName && x.d !== skipDate);
+  if (!hist.length) return { prev: "Нет записей", txt: "Базовый замер", bg: "#1e3a8a", col: "#93c5fd", note: "" };
+  const last = hist[hist.length - 1];
+  let allMax = true, parts = [];
+  for (let i = 0; i < setsCnt; i++) {
+    const w = last.sets[i]?.w || 0, r = last.sets[i]?.r || 0;
+    parts.push(`${w}x${r}`);
+    if (r < maxR) allMax = false;
+  }
+  if (allMax) return { prev: parts.join(" | "), txt: "+1 ПЛИТКА (+2.5–5 кг)!", bg: "#064e3b", col: "#6ee7b7", note: last.note || "" };
+  return { prev: parts.join(" | "), txt: `Добивай до ${maxR} повт.`, bg: "#78350f", col: "#fcd34d", note: last.note || "" };
+}
+
+function renderWorkout() {
+  const day = document.getElementById("daySelect").value;
+  const dt = document.getElementById("dateSelect").value;
+  const list = document.getElementById("exercisesList");
+  list.innerHTML = "";
+  (state.plan[day] || []).forEach((item, idx) => {
+    const maxR = parseInt(item.r.split("-")[1] || item.r) || 12;
+    const adv = getAdvice(item.n, item.s, maxR, dt);
+    const catItem = state.catalog.find(c => c.n === item.n);
+    const saved = state.db.find(x => x.d === dt && x.day === day && x.ex === item.n);
+    const restSec = item.rest.includes("2") ? 120 : 90;
+
+    let setsHtml = "";
+    for (let s = 0; s < 4; s++) {
+      const wVal = saved?.sets[s]?.w || "";
+      const rVal = saved?.sets[s]?.r || "";
+      const dis = s >= item.s ? 'style="opacity:0.45;"' : '';
+      setsHtml += `<div class="set-cell" ${dis}>
+        <span>П${s+1}</span>
+        <input type="number" step="0.5" placeholder="Вес" value="${wVal}" id="w_${idx}_${s}" ${s===0 ? `onchange="autoFillW(${idx}, ${item.s})"` : ''}>
+        <input type="number" placeholder="Повт" value="${rVal}" id="r_${idx}_${s}" onchange="startRest(${restSec})">
+      </div>`;
+    }
+
+    list.innerHTML += `<div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:start;">
+        <div class="ex-title">${idx+1}. ${item.n}</div>
+        <button class="btn-danger" onclick="removeEx(${idx})">✕</button>
+      </div>
+      <div class="ex-meta">План: ${item.s} × ${item.r} | Отдых: ${item.rest} | Прошл: ${adv.prev}</div>
+      <div class="advice" style="background:${adv.bg}; color:${adv.col};">${adv.txt}</div>
+      ${catItem ? `<div class="ex-meta" style="color:#cbd5e1;">💡 ${catItem.t}</div>` : ''}
+      <div class="sets-grid">${setsHtml}</div>
+      <input type="text" id="note_${idx}" value="${saved?.note || ''}" placeholder="${adv.note ? 'Прошл: ' + adv.note : 'Примечание (настройка, ощущения)...'}">
+    </div>`;
+  });
+}
+
+function autoFillW(idx, setsCnt) {
+  const v = document.getElementById(`w_${idx}_0`).value;
+  if (!v) return;
+  for (let s = 1; s < setsCnt; s++) {
+    const el = document.getElementById(`w_${idx}_${s}`);
+    if (!el.value) el.value = v;
+  }
+}
+
+function saveWorkout() {
+  const day = document.getElementById("daySelect").value;
+  const dt = document.getElementById("dateSelect").value;
+  let cnt = 0;
+  (state.plan[day] || []).forEach((item, idx) => {
+    let sets = [], ton = 0, maxW = 0;
+    for (let s = 0; s < 4; s++) {
+      const w = parseFloat(document.getElementById(`w_${idx}_${s}`).value) || 0;
+      const r = parseInt(document.getElementById(`r_${idx}_${s}`).value) || 0;
+      sets.push({w, r});
+      if (w > maxW) maxW = w;
+      ton += w * r;
+    }
+    const note = document.getElementById(`note_${idx}`).value.trim();
+    if (sets[0].r > 0 || note !== "") {
+      state.db = state.db.filter(x => !(x.d === dt && x.day === day && x.ex === item.n));
+      state.db.push({ d: dt, day, ex: item.n, sets, maxW, ton, note });
+      cnt++;
+    }
+  });
+  if (!cnt) return alert("Введите данные хотя бы в 1 упражнение!");
+  persistState();
+  renderWorkout();
+  alert(`Сохранено упражнений: ${cnt}!`);
+}
+function openAddModal() { document.getElementById("addModal").style.display = "flex"; filterModalEx(); }
+function filterModalEx() {
+  const grp = document.getElementById("modalGrp").value;
+  document.getElementById("modalEx").innerHTML = state.catalog.filter(c => c.g === grp).map(c => `<option value="${c.n}">${c.n}</option>`).join("");
+}
+function confirmAddEx() {
+  const day = document.getElementById("daySelect").value;
+  state.plan[day].push({ n: document.getElementById("modalEx").value, s: parseInt(document.getElementById("modalSets").value) || 3,
+    r: document.getElementById("modalReps").value || "10-12", rest: document.getElementById("modalRest").value || "90 сек" });
+  persistState(); document.getElementById("addModal").style.display = "none"; renderWorkout();
+}
+function removeEx(idx) {
+  const day = document.getElementById("daySelect").value;
+  if (confirm("Убрать упражнение из плана?")) { state.plan[day].splice(idx, 1); persistState(); renderWorkout(); }
+}
+function addNewToCatalog() {
+  const g = document.getElementById("newCatGrp").value, n = document.getElementById("newCatName").value.trim(), t = document.getElementById("newCatTip").value.trim();
+  if (!n) return alert("Введите название тренажера!");
+  state.catalog.push({g, n, t}); persistState();
+  document.getElementById("newCatName").value = ""; document.getElementById("newCatTip").value = ""; alert("Добавлено в базу DDX!");
+}
+
+let charts = {};
+function initDash() {
+  const uniqueDays = new Set(state.db.map(x => x.d + x.day)).size;
+  const totalTon = state.db.reduce((a, b) => a + b.ton, 0);
+  document.getElementById("kpiDays").innerText = uniqueDays;
+  document.getElementById("kpiTon").innerText = (totalTon / 1000).toFixed(1);
+  document.getElementById("kpiAvg").innerText = uniqueDays ? Math.round(totalTon / uniqueDays) : 0;
+  const sel = document.getElementById("dashExSelect"), cur = sel.value;
+  sel.innerHTML = state.catalog.map(c => `<option value="${c.n}">${c.n}</option>`).join("");
+  if (cur) sel.value = cur;
+  updateCharts();
+}
+
+function drawChart(id, type, labels, datasets) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), { type, data: { labels, datasets },
+    options: { responsive: true, plugins: { legend: { labels: { color: "#cbd5e1", font: { size: 11 } } } },
+      scales: { x: { ticks: { color: "#94a3b8" } }, y: { ticks: { color: "#94a3b8" } } } } });
+}
+
+function updateCharts() {
+  const ex = document.getElementById("dashExSelect").value, exRows = state.db.filter(x => x.ex === ex);
+  drawChart("chartEx", "line", exRows.map(x => x.d.slice(5)), [{ label: "Макс. вес (кг)", data: exRows.map(x => x.maxW), borderColor: "#10b981", tension: 0.2 }]);
+  const mMap = {};
+  state.db.forEach(x => { const g = state.catalog.find(c => c.n === x.ex)?.g || "Прочее"; mMap[g] = (mMap[g] || 0) + x.ton; });
+  drawChart("chartMusclesAll", "bar", Object.keys(mMap), [{ label: "Общий тоннаж (кг)", data: Object.values(mMap), backgroundColor: "#3b82f6" }]);
+  const grp = document.getElementById("dashGrpSelect").value, gDates = {};
+  state.db.forEach(x => { if (state.catalog.find(c => c.n === x.ex)?.g === grp) gDates[x.d.slice(5)] = (gDates[x.d.slice(5)] || 0) + x.ton; });
+  drawChart("chartGrpDyn", "line", Object.keys(gDates), [{ label: `Тоннаж: ${grp}`, data: Object.values(gDates), borderColor: "#f59e0b", tension: 0.2 }]);
+}
+
+function addMeasurement() {
+  const d = document.getElementById("mDate").value, w = parseFloat(document.getElementById("mWeight").value) || 0;
+  if (!d || !w) return alert("Укажите дату и вес!");
+  state.meas = state.meas.filter(x => x.d !== d);
+  state.meas.push({ d, w, waist: parseFloat(document.getElementById("mWaist").value)||0, shld: parseFloat(document.getElementById("mShld").value)||0,
+    chest: parseFloat(document.getElementById("mChest").value)||0, thigh: parseFloat(document.getElementById("mThigh").value)||0,
+    bicL: parseFloat(document.getElementById("mBicL").value)||0, bicR: parseFloat(document.getElementById("mBicR").value)||0 });
+  state.meas.sort((a,b) => a.d.localeCompare(b.d)); persistState(); renderMeas();
+}
+
+function getStrIndex(dt) {
+  let legs=0, chest=0, back=0, arms=0;
+  state.db.filter(x => x.d <= dt).forEach(x => {
+    let m1 = 0; x.sets.forEach(s => { if (s.w && s.r) m1 = Math.max(m1, s.w * (1 + s.r/30)); });
+    const l = x.ex.toLowerCase();
+    if (l.includes("жим ногами")) legs = Math.max(legs, m1);
+    if (l.includes("жим от груди")) chest = Math.max(chest, m1);
+    if (l.includes("тяга верхнего")) back = Math.max(back, m1);
+    if (l.includes("сгибания")) arms = Math.max(arms, m1);
+  });
+  return Math.round(legs + chest + back + arms);
+}
+
+function renderMeas() {
+  document.getElementById("measHistory").innerHTML = state.meas.slice().reverse().map(m => {
+    const avgB = ((m.bicL + m.bicR)/2).toFixed(1), vIdx = (m.shld && m.waist) ? (m.shld / m.waist).toFixed(2) : "—";
+    return `<div class="card"><div class="ex-title">${m.d} — Вес: ${m.w} кг</div>
+      <div class="ex-meta">Талия: ${m.waist} | Плечи: ${m.shld} | Грудь: ${m.chest} | Бицепс: ${avgB} | Бедро: ${m.thigh} | V-индекс: ${vIdx}</div></div>`;
+  }).join("");
+  drawChart("chartMeasLink", "line", state.meas.map(m => m.d.slice(5)), [
+    { label: "Бицепс ср. (см)", data: state.meas.map(m => (m.bicL+m.bicR)/2), borderColor: "#10b981" },
+    { label: "Сила 1ПМ (кг)", data: state.meas.map(m => getStrIndex(m.d)), borderColor: "#f59e0b" }
+  ]);
+}
+
+function exportCSV() {
+  let csv = "\uFEFFДата;День;Упражнение;П1_Вес;П1_Повт;П2_Вес;П2_Повт;П3_Вес;П3_Повт;П4_Вес;П4_Повт;Макс_Вес;Тоннаж;Примечание\n";
+  state.db.forEach(x => { csv += `${x.d};${x.day};${x.ex};${x.sets[0].w};${x.sets[0].r};${x.sets[1].w};${x.sets[1].r};${x.sets[2].w};${x.sets[2].r};${x.sets[3].w};${x.sets[3].r};${x.maxW};${x.ton};${x.note}\n`; });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" })); a.download = "DDX_Backup.csv"; a.click();
+}
+
+const today = new Date().toISOString().split("T")[0];
+document.getElementById("dateSelect").value = today; document.getElementById("mDate").value = today;
+loadState(); renderWorkout();
+</script>
+</body>
+</html>
